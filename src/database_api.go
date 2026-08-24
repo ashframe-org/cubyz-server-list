@@ -83,38 +83,6 @@ func (a *App) GetServerFromToken(hash string) (uint64, error) {
 	return serverID, nil
 }
 
-func (a *App) ApiIncServerPlayers(serverID uint64) error {
-	_, err := a.DB.Exec(
-		"UPDATE servers SET playercount = playercount + 1 WHERE id = ?",
-		serverID,
-	)
-	return err
-}
-
-func (a *App) ApiDecServerPlayers(serverID uint64) error {
-	_, err := a.DB.Exec(
-		"UPDATE servers SET playercount = playercount - 1 WHERE id = ?",
-		serverID,
-	)
-	return err
-}
-
-func (a *App) ApiServerOn(serverID uint64) error {
-	_, err := a.DB.Exec(
-		"UPDATE servers SET last_spark = CURRENT_TIMESTAMP WHERE id = ?",
-		serverID,
-	)
-	return err
-}
-
-func (a *App) ApiServerOff(serverID uint64) error {
-	_, err := a.DB.Exec(
-		"UPDATE servers SET last_spark = NULL, playercount = 0 WHERE id = ?",
-		serverID,
-	)
-	return err
-}
-
 func (a *App) UpdateServerFromRelay(serverID uint64, online bool, players uint64, version, gamemode string) error {
 	if !online {
 		players = 0

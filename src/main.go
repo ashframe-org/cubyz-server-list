@@ -61,7 +61,6 @@ func main() {
 	mux.HandleFunc("POST /servers/delete/{id}", app.ServerDeletePOST)
 
 	// api
-	mux.HandleFunc("POST /api/v1/sparkUpdate", app.SparkUpdatePOST)
 	mux.HandleFunc("POST /api/v1/relay/update", app.RelayUpdatePOST)
 	mux.HandleFunc("POST /api/v1/create-token", app.ApiCreateTokenHandler)
 	mux.HandleFunc("POST /api/v1/delete-token", app.ApiDeleteTokenHandler)
