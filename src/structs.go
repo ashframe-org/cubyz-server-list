@@ -19,7 +19,6 @@ type App struct {
 type User struct {
 	ID                  uint64
 	Username            string
-	Email               string
 	Password            string
 	DateCreated         time.Time
 	ServersOwned        []Server
@@ -49,6 +48,7 @@ type Server struct {
 	ChatURL      string
 	IconURL      string
 	IP           string
+	Verified     bool
 	LastSpark    time.Time
 	Status       string // Not in database, used only for list filtering
 }
@@ -97,7 +97,6 @@ type UserFilter struct {
 type AdminUserRow struct {
 	ID            uint64
 	Username      string
-	Email         string
 	DateCreated   time.Time
 	PrivLevel     string
 	ServerCount   uint64

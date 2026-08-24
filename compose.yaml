@@ -1,0 +1,55 @@
+services:
+  database:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ironite
+      MYSQL_USER: ${IRONITE_DB_USER}
+      MYSQL_PASSWORD: ${IRONITE_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    volumes:
+      - ironite-mysql:/var/lib/mysql
+      - ./database_setup.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    command:
+      - -port
+      - :8000
+      - -dbuser
+      - ${IRONITE_DB_USER}
+      - -dbpass
+      - ${IRONITE_DB_PASSWORD}
+      - -dburl
+      - database:3306
+      - -appname
+      - Ashframe Cubyz Server List
+    ports:
+      - 127.0.0.1:8000:8000
+    volumes:
+      - ./data/avatars:/data/avatars
+      - ./data/server-icons:/data/server-icons
+    networks:
+      - backend
+      - frontend
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  backend:
+    internal: true
+  frontend: {}
+
+volumes:
+  ironite-mysql:

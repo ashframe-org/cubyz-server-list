@@ -1,18 +1,19 @@
-{{define "content" }}
-<form method="POST" action="/servers/create">
-	<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-	<h2>Create Server</h2>
+{{ define "content" }}
+<section class="server-create-page">
+  <header class="editor-header">
+    <div>
+      <p class="eyebrow">// CUBYZ COMMUNITY DIRECTORY</p>
+      <h1>Create server</h1>
+      <p>Add a public Cubyz server to the directory.</p>
+    </div>
+  </header>
 
-	<label for="name">Server Name*</label>
-	<input type="text" id="name" name="name" required maxlength="52" placeholder="My Server (Snails Only!)">
-		
-	<label for="ip">Server IP*</label>
-	<input type="text" id="ip" name="ip" required maxlength="52" placeholder="snails.gg">
-
-	<label for="description">Description</label>
-	<textarea id="description" name="description" placeholder="The Great Place of Snails"></textarea>
-
-
-	<button type="submit">Create Server</button>
-</form>
-{{end}}
+  <form method="POST" action="/servers/create" class="server-create-form">
+    <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+    <label><span>Server name *</span><input type="text" name="name" required maxlength="52" placeholder="My Cubyz Server"></label>
+    <label><span>Address *</span><input type="text" name="ip" required maxlength="52" placeholder="play.example.net:port"></label>
+    <label><span>Description</span><textarea name="description" maxlength="123" placeholder="A short description of your server."></textarea></label>
+    <button type="submit">Create server</button>
+  </form>
+</section>
+{{ end }}

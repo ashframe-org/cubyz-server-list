@@ -50,8 +50,8 @@ func (a *App) CreateUser(u User) (int64, error) {
 	}
 
 	res, err := a.DB.Exec(
-		"INSERT INTO users(username,email,password,date_created) VALUES (?,?,?,?)",
-		u.Username, u.Email, hash, time.Now(),
+		"INSERT INTO users(username,password,date_created) VALUES (?,?,?)",
+		u.Username, hash, time.Now(),
 	)
 	if err != nil {
 		return 0, err
@@ -67,14 +67,13 @@ func (a *App) GetUser(id uint64) (*User, error) {
 	var sessionTokenExpires sql.NullTime
 
 	err := a.DB.QueryRow(
-		`SELECT id,username,email,password,date_created,session_token,session_token_expires,
+		`SELECT id,username,password,date_created,session_token,session_token_expires,
 			profile_picture_url, description, pronouns, pubkey, priv_level, account_suspended, totp_secret
 		 FROM users WHERE id=?`,
 		id,
 	).Scan(
 		&u.ID,
 		&u.Username,
-		&u.Email,
 		&u.Password,
 		&u.DateCreated,
 		&sessionToken,
@@ -102,8 +101,8 @@ func (a *App) GetUser(id uint64) (*User, error) {
 
 func (a *App) UpdateUserProfile(u User) error {
 	_, err := a.DB.Exec(
-		`UPDATE users SET username=?, email=?, profile_picture_url=?, description=?, pronouns=? WHERE id=?`,
-		u.Username, u.Email, u.ProfilePictureURL, u.Description, u.Pronouns, u.ID,
+		`UPDATE users SET username=?, profile_picture_url=?, description=?, pronouns=? WHERE id=?`,
+		u.Username, u.ProfilePictureURL, u.Description, u.Pronouns, u.ID,
 	)
 	return err
 }
@@ -126,8 +125,8 @@ func (a *App) UpdateUserPass(id uint64, password string) error {
 
 func (a *App) UpdateUser(u User) error {
 	_, err := a.DB.Exec(
-		`UPDATE users SET username=?, email=? WHERE id=?`,
-		u.Username, u.Email, u.ID,
+		`UPDATE users SET username=? WHERE id=?`,
+		u.Username, u.ID,
 	)
 	return err
 }
@@ -281,8 +280,8 @@ func (a *App) CreateServer(s Server) (int64, error) {
 	res, err := a.DB.Exec(
 		`INSERT INTO servers (
 			name, description, xml_feed_link, ip, playercount, owner_id,
-			gamemodes, version, languages, requires_mods, website_url, chat_url
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			gamemodes, version, languages, requires_mods, website_url, chat_url, verified
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
 		s.Name,
 		s.Description,
 		s.XMLFeedLink,
@@ -309,7 +308,7 @@ func (a *App) GetServer(id uint64) (*Server, error) {
 
 	err := a.DB.QueryRow(
 		`SELECT id, name, description, xml_feed_link, ip, playercount, owner_id,
-			gamemodes, version, languages, requires_mods, website_url, chat_url, icon_url, last_spark
+			gamemodes, version, languages, requires_mods, website_url, chat_url, icon_url, verified, last_spark
 		 FROM servers WHERE id=?`,
 		id,
 	).Scan(
@@ -327,6 +326,7 @@ func (a *App) GetServer(id uint64) (*Server, error) {
 		&websiteURL,
 		&chatURL,
 		&iconURL,
+		&s.Verified,
 		&lastSpark,
 	)
 	if err != nil {
@@ -388,7 +388,8 @@ func (a *App) UpdateServer(s Server) error {
 			requires_mods = ?,
 			website_url = ?,
 			chat_url = ?,
-			icon_url = ?
+			icon_url = ?,
+			verified = TRUE
 		 WHERE id = ? AND owner_id = ?`,
 		s.Name,
 		s.Description,
@@ -407,6 +408,14 @@ func (a *App) UpdateServer(s Server) error {
 	return err
 }
 
+func (a *App) UpdateServerIcon(id, ownerID uint64, iconURL string) error {
+	_, err := a.DB.Exec(
+		`UPDATE servers SET icon_url = ? WHERE id = ? AND owner_id = ?`,
+		iconURL, id, ownerID,
+	)
+	return err
+}
+
 func (a *App) DeleteServer(id, ownerID uint64) error {
 	_, err := a.DB.Exec(`DELETE FROM servers WHERE id = ? AND owner_id = ?`, id, ownerID)
 	return err
@@ -415,7 +424,7 @@ func (a *App) DeleteServer(id, ownerID uint64) error {
 func (a *App) ListServers(f ServerFilter) ([]Server, error) {
 	query := `SELECT s.id FROM servers s
 		JOIN users u ON u.id = s.owner_id
-		WHERE u.account_suspended = FALSE`
+		WHERE u.account_suspended = FALSE AND s.verified = TRUE`
 	var args []any // someone put 'interface{}' here like it's 2012
 
 	if f.Search != "" {
@@ -558,7 +567,6 @@ func (a *App) ListUsersAdmin(f UserFilter, perPage int) ([]AdminUserRow, int, er
 	SELECT
 		u.id,
 		u.username,
-		u.email,
 		u.date_created,
 		u.priv_level,
 		u.account_suspended,
@@ -571,7 +579,7 @@ func (a *App) ListUsersAdmin(f UserFilter, perPage int) ([]AdminUserRow, int, er
 	FROM users u
 	LEFT JOIN servers s ON s.owner_id = u.id
 	WHERE u.username LIKE ?
-	GROUP BY u.id, u.username, u.email, u.date_created, u.priv_level, u.account_suspended
+	GROUP BY u.id, u.username, u.date_created, u.priv_level, u.account_suspended
 	ORDER BY %s
 	LIMIT ? OFFSET ?`, orderBy)
 
@@ -588,7 +596,6 @@ func (a *App) ListUsersAdmin(f UserFilter, perPage int) ([]AdminUserRow, int, er
 		if err := rows.Scan(
 			&row.ID,
 			&row.Username,
-			&row.Email,
 			&row.DateCreated,
 			&privLevel,
 			&row.Suspended,

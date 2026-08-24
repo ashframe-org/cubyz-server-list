@@ -37,7 +37,6 @@
 					<tr>
 						<th>ID</th>
 						<th>Username</th>
-						<th>Email</th>
 						<th>Servers</th>
 						<th>Online players</th>
 						<th>API tokens</th>
@@ -52,7 +51,6 @@
 					<tr>
 						<td>{{ .ID }}</td>
 						<td>{{ .Username }}</td>
-						<td>{{ .Email }}</td>
 						<td>{{ .ServerCount }}</td>
 						<td>{{ .OnlinePlayers }}</td>
 						<td>{{ .TokenCount }}</td>
@@ -126,6 +124,7 @@
 						<th>Name</th>
 						<th>IP</th>
 						<th>Players</th>
+						<th>Verification</th>
 						<th>Status</th>
 						<th>Action</th>
 					</tr>
@@ -137,6 +136,7 @@
 						<td>{{ .Name }}</td>
 						<td>{{ .IP }}</td>
 						<td>{{ .PlayerCount }}</td>
+						<td>{{ if .Verified }}<span class="badge-active">Verified</span>{{ else }}<span class="badge-suspended">Pending</span>{{ end }}</td>
 						<td>
 							{{ if eq .Status "Online" }}
 							<span class="badge-active">Online</span>
@@ -147,6 +147,13 @@
 						<td>
 							<div class="server-list-actions">
 								<a href="/servers/{{ .ID }}" class="button">View</a>
+								<form method="POST" action="/admin/verify-server" style="display:inline">
+									<input type="hidden" name="csrf_token" value="{{ $.Page.CSRFToken }}">
+									<input type="hidden" name="server_id" value="{{ .ID }}">
+									<input type="hidden" name="verified" value="{{ if .Verified }}false{{ else }}true{{ end }}">
+									<input type="hidden" name="return" value="/admin/panel?tab=servers">
+									<button type="submit" class="button {{ if .Verified }}danger{{ end }}">{{ if .Verified }}Unverify{{ else }}Verify{{ end }}</button>
+								</form>
 							</div>
 						</td>
 					</tr>

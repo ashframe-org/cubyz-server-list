@@ -1,10 +1,14 @@
 package main
 
 import (
+	"crypto/rand"
 	"database/sql"
 	"fmt"
 	"golang.org/x/crypto/bcrypt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +29,15 @@ type Page struct {
 }
 
 func (a *App) SlashHandler(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/" {
+		a.ServerListGET(w, r)
+		return
+	}
 	page := strings.TrimPrefix(r.URL.Path, "/")
+	if page == "home" || page == "info" || page == "theme" {
+		a.Return404(w, r)
+		return
+	}
 	if page == "" {
 		page = "home"
 	}
@@ -109,7 +121,7 @@ func (a *App) RegisterGET(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) RegisterPOST(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
-	ok, err := a.ValidateFormFields(r.FormValue("username"), r.FormValue("password"), r.FormValue("email"), true)
+	ok, err := a.ValidateFormFields(r.FormValue("username"), r.FormValue("password"), true)
 
 	if !ok {
 		a.Error(w, r, "Form field validation failed: "+err.Error())
@@ -140,7 +152,6 @@ func (a *App) RegisterPOST(w http.ResponseWriter, r *http.Request) {
 	u := User{
 		Username: r.FormValue("username"),
 		Password: r.FormValue("password"),
-		Email:    r.FormValue("email"),
 	}
 
 	_, err = a.CreateUser(u)
@@ -192,12 +203,12 @@ func (a *App) LoginPOST(w http.ResponseWriter, r *http.Request) {
 	var ok bool
 	ok, err = a.CheckPasswordDB(id, r.FormValue("password"))
 	if err != nil {
-		a.Error(w, r, "Failed to check if your password is correct: "+err.Error())
+		a.Error(w, r, "Incorrect password")
 		return
 	}
 
 	if !ok {
-		a.Error(w, r, "Invalid credentials")
+		a.Error(w, r, "Incorrect password")
 		return
 	}
 
@@ -210,27 +221,6 @@ func (a *App) LoginPOST(w http.ResponseWriter, r *http.Request) {
 	if suspended {
 		a.Error(w, r, "This account has been suspended by an administrator.")
 		return
-	}
-
-	// Check if user has 2FA enabled
-	ok, err = a.DoesUserHave2FA(id)
-	if err != nil {
-		a.Error(w, r, "Failed to check if 2FA is enabled for this user: "+err.Error())
-		return
-	}
-	if ok {
-		// Verify code since 2FA IS ENABLED
-		code := r.FormValue("sixDigit")
-		ok, err = a.VerifyTOTP(id, code)
-		if err != nil {
-			a.Error(w, r, "Failed to verify your TOTP code: "+err.Error())
-			return
-		}
-
-		if !ok {
-			a.Error(w, r, "Invalid 2FA code. Try again, if the issue persists contact the server list support.")
-			return
-		}
 	}
 
 	var token string
@@ -248,9 +238,13 @@ func (a *App) LoginPOST(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c := http.Cookie{
-		Name:    "session_token",
-		Value:   token,
-		Expires: expires,
+		Name:     "session_token",
+		Value:    token,
+		Path:     "/",
+		Expires:  expires,
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteStrictMode,
 	}
 
 	http.SetCookie(w, &c)
@@ -290,16 +284,25 @@ func (a *App) AccountGET(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	activeTab := r.URL.Query().Get("tab")
+	switch activeTab {
+	case "account", "servers", "security", "verify", "api":
+	default:
+		activeTab = "account"
+	}
+
 	data := struct {
 		Page
 		User
-		Servers []Server
-		Tokens  []Token
+		Servers   []Server
+		Tokens    []Token
+		ActiveTab string
 	}{
-		Page:    Page{IsLoggedIn: true, CSRFToken: a.GetCSRFTokenFromRequest(r), AppName: a.AppName},
-		User:    *user,
-		Servers: servers,
-		Tokens:  tokens,
+		Page:      Page{IsLoggedIn: true, CSRFToken: a.GetCSRFTokenFromRequest(r), AppName: a.AppName},
+		User:      *user,
+		Servers:   servers,
+		Tokens:    tokens,
+		ActiveTab: activeTab,
 	}
 
 	a.render(w, r, http.StatusOK, "account.html", data)
@@ -362,7 +365,7 @@ func (a *App) Enable2faPOST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pg, err := a.GenerateTOTP(uid, user.Email)
+	pg, err := a.GenerateTOTP(uid, user.Username)
 	if err != nil {
 		a.Error(w, r, "Failed to setup 2FA for your account: "+err.Error())
 		return
@@ -417,24 +420,17 @@ func (a *App) AccountPOST(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user.Username = strings.TrimSpace(r.FormValue("username"))
-	user.Email = strings.TrimSpace(r.FormValue("email"))
-	user.ProfilePictureURL = strings.TrimSpace(r.FormValue("profile_picture_url"))
 	user.Description = strings.TrimSpace(r.FormValue("description"))
 	user.Pronouns = strings.TrimSpace(r.FormValue("pronouns"))
 
-	if user.Username == "" || user.Email == "" {
-		a.Error(w, r, "Username and email are required")
+	if user.Username == "" {
+		a.Error(w, r, "Username is required")
 		return
 	}
 
 	/* check string sizes */
 	if a.CheckTinyString(user.Username) {
 		a.Error(w, r, "Username too long. Max characters is 20.")
-		return
-	}
-
-	if a.CheckMediumString(user.Email) {
-		a.Error(w, r, "Email too long. Max characters is 52.")
 		return
 	}
 
@@ -448,12 +444,7 @@ func (a *App) AccountPOST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if a.CheckSmallString(user.ProfilePictureURL) {
-		a.Error(w, r, "Profile Picture URL too long. Max characters is 123.")
-		return
-	}
-
-	ok, err = a.ValidateFormFields(user.Username, user.Password, user.Email, false)
+	ok, err = a.ValidateFormFields(user.Username, user.Password, false)
 	if !ok {
 		a.Error(w, r, "Form field validation failed: "+err.Error())
 		return
@@ -464,7 +455,87 @@ func (a *App) AccountPOST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	http.Redirect(w, r, "/account", http.StatusSeeOther)
+	http.Redirect(w, r, "/account?tab=account", http.StatusSeeOther)
+}
+
+func (a *App) AccountAvatarPOST(w http.ResponseWriter, r *http.Request) {
+	ok, err := a.CheckReqSessionTok(r)
+	if err != nil || !ok {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+
+	uid, err := a.GetUIDFromToken(getSessionCookie(r))
+	if err != nil {
+		a.Error(w, r, "Failed to identify user")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	if err := r.ParseMultipartForm(2 << 20); err != nil {
+		a.Error(w, r, "Avatar must be an image smaller than 2 MB")
+		return
+	}
+	file, _, err := r.FormFile("avatar")
+	if err != nil {
+		a.Error(w, r, "Choose an image to upload")
+		return
+	}
+	defer file.Close()
+
+	contents, err := io.ReadAll(io.LimitReader(file, 2<<20))
+	if err != nil || len(contents) == 0 {
+		a.Error(w, r, "Unable to read the uploaded image")
+		return
+	}
+
+	var extension string
+	switch http.DetectContentType(contents) {
+	case "image/jpeg":
+		extension = ".jpg"
+	case "image/png":
+		extension = ".png"
+	case "image/webp":
+		extension = ".webp"
+	default:
+		a.Error(w, r, "Avatar must be a PNG, JPEG, or WebP image")
+		return
+	}
+
+	filenameBytes := make([]byte, 18)
+	if _, err := rand.Read(filenameBytes); err != nil {
+		a.Error(w, r, "Unable to prepare avatar upload")
+		return
+	}
+	filename := fmt.Sprintf("%x%s", filenameBytes, extension)
+	avatarDir := "/data/avatars"
+	if err := os.MkdirAll(avatarDir, 0700); err != nil {
+		a.Error(w, r, "Avatar storage is unavailable")
+		return
+	}
+	if err := os.WriteFile(filepath.Join(avatarDir, filename), contents, 0600); err != nil {
+		a.Error(w, r, "Unable to save avatar")
+		return
+	}
+
+	user, err := a.GetUser(uid)
+	if err != nil {
+		_ = os.Remove(filepath.Join(avatarDir, filename))
+		a.Error(w, r, "Failed to load account")
+		return
+	}
+	oldAvatar := user.ProfilePictureURL
+	user.ProfilePictureURL = "/uploads/avatars/" + filename
+	if err := a.UpdateUserProfile(*user); err != nil {
+		_ = os.Remove(filepath.Join(avatarDir, filename))
+		a.Error(w, r, "Unable to save avatar")
+		return
+	}
+	if strings.HasPrefix(oldAvatar, "/uploads/avatars/") {
+		_ = os.Remove(filepath.Join(avatarDir, filepath.Base(oldAvatar)))
+	}
+
+	http.Redirect(w, r, "/account?tab=account", http.StatusSeeOther)
 }
 
 func (a *App) AccountVerifyPOST(w http.ResponseWriter, r *http.Request) {
@@ -765,10 +836,12 @@ func (a *App) ServerInfo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	isOwner := false
+	isAdmin := false
 	if ok, _ := a.CheckReqSessionTok(r); ok {
-		uid, err := a.GetUIDFromToken(getSessionCookie(r))
-		if err == nil && uid == server.OwnerID {
-			isOwner = true
+		viewerID, err := a.GetUIDFromToken(getSessionCookie(r))
+		if err == nil {
+			isOwner = viewerID == server.OwnerID
+			isAdmin, _ = a.IsUserAdmin(viewerID)
 		}
 	}
 
@@ -786,6 +859,10 @@ func (a *App) ServerInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	if suspended {
 		a.Error(w, r, "The owner of the server you are trying to view was suspended by an administrator.")
+		return
+	}
+	if !server.Verified && !isOwner && !isAdmin {
+		a.Return404(w, r)
 		return
 	}
 
@@ -837,6 +914,25 @@ func (a *App) UserInfo(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a.Error(w, r, "Failed to load users servers: "+err.Error())
 		return
+	}
+
+	canViewPending := false
+	if ok, _ := a.CheckReqSessionTok(r); ok {
+		if viewerID, err := a.GetUIDFromToken(getSessionCookie(r)); err == nil {
+			canViewPending = viewerID == id
+			if !canViewPending {
+				canViewPending, _ = a.IsUserAdmin(viewerID)
+			}
+		}
+	}
+	if !canViewPending {
+		verifiedServers := make([]Server, 0, len(servers))
+		for _, server := range servers {
+			if server.Verified {
+				verifiedServers = append(verifiedServers, server)
+			}
+		}
+		servers = verifiedServers
 	}
 
 	data := struct {
@@ -972,7 +1068,6 @@ func (a *App) ServerEditPOST(w http.ResponseWriter, r *http.Request) {
 		{"Languages", strings.TrimSpace(r.FormValue("languages"))},
 		{"Website URL", strings.TrimSpace(r.FormValue("website_url"))},
 		{"Chat URL", strings.TrimSpace(r.FormValue("chat_url"))},
-		{"Icon URL", strings.TrimSpace(r.FormValue("icon_url"))},
 	}
 
 	for _, f := range fields {
@@ -1007,7 +1102,7 @@ func (a *App) ServerEditPOST(w http.ResponseWriter, r *http.Request) {
 		RequiresMods: r.FormValue("requires_mods") == "on",
 		WebsiteURL:   strings.TrimSpace(r.FormValue("website_url")),
 		ChatURL:      strings.TrimSpace(r.FormValue("chat_url")),
-		IconURL:      strings.TrimSpace(r.FormValue("icon_url")),
+		IconURL:      server.IconURL,
 		OwnerID:      uid,
 	}
 
@@ -1017,6 +1112,86 @@ func (a *App) ServerEditPOST(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, fmt.Sprintf("/servers/%d", id), http.StatusSeeOther)
+}
+
+func (a *App) ServerIconPOST(w http.ResponseWriter, r *http.Request) {
+	ok, err := a.CheckReqSessionTok(r)
+	if err != nil || !ok {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	uid, err := a.GetUIDFromToken(getSessionCookie(r))
+	if err != nil {
+		a.Error(w, r, "Failed to identify user")
+		return
+	}
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil {
+		a.Return404(w, r)
+		return
+	}
+	server, err := a.GetServer(id)
+	if err != nil || server.OwnerID != uid {
+		a.Return404(w, r)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	if err := r.ParseMultipartForm(2 << 20); err != nil {
+		a.Error(w, r, "Icon must be an image smaller than 2 MB")
+		return
+	}
+	file, _, err := r.FormFile("icon")
+	if err != nil {
+		a.Error(w, r, "Choose an image to upload")
+		return
+	}
+	defer file.Close()
+	contents, err := io.ReadAll(io.LimitReader(file, 2<<20))
+	if err != nil || len(contents) == 0 {
+		a.Error(w, r, "Unable to read the uploaded image")
+		return
+	}
+
+	var extension string
+	switch http.DetectContentType(contents) {
+	case "image/jpeg":
+		extension = ".jpg"
+	case "image/png":
+		extension = ".png"
+	case "image/webp":
+		extension = ".webp"
+	default:
+		a.Error(w, r, "Icon must be a PNG, JPEG, or WebP image")
+		return
+	}
+	filenameBytes := make([]byte, 18)
+	if _, err := rand.Read(filenameBytes); err != nil {
+		a.Error(w, r, "Unable to prepare icon upload")
+		return
+	}
+	filename := fmt.Sprintf("%x%s", filenameBytes, extension)
+	iconDir := "/data/server-icons"
+	if err := os.MkdirAll(iconDir, 0700); err != nil {
+		a.Error(w, r, "Icon storage is unavailable")
+		return
+	}
+	if err := os.WriteFile(filepath.Join(iconDir, filename), contents, 0600); err != nil {
+		a.Error(w, r, "Unable to save icon")
+		return
+	}
+
+	oldIcon := server.IconURL
+	newIcon := "/uploads/server-icons/" + filename
+	if err := a.UpdateServerIcon(id, uid, newIcon); err != nil {
+		_ = os.Remove(filepath.Join(iconDir, filename))
+		a.Error(w, r, "Unable to save icon")
+		return
+	}
+	if strings.HasPrefix(oldIcon, "/uploads/server-icons/") {
+		_ = os.Remove(filepath.Join(iconDir, filepath.Base(oldIcon)))
+	}
+	http.Redirect(w, r, fmt.Sprintf("/servers/edit/%d", id), http.StatusSeeOther)
 }
 
 func (a *App) ServerDeletePOST(w http.ResponseWriter, r *http.Request) {
@@ -1129,13 +1304,10 @@ func (a *App) ApiCreateTokenHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch typ {
-	case "spark":
+	case "relay":
 		// valid type, proceed
-	case "votifier":
-		a.Error(w, r, "Votifier tokens are yet not supported.")
-		return
 	default:
-		a.Error(w, r, "Invalid token type.")
+		a.Error(w, r, "Only Discord Relay tokens can be created.")
 		return
 	}
 
@@ -1253,9 +1425,9 @@ func (a *App) ServerListGET(w http.ResponseWriter, r *http.Request) {
 	base := pq.Encode()
 	pageURL := func(p int) string {
 		if base == "" {
-			return fmt.Sprintf("/list?page=%d", p)
+			return fmt.Sprintf("/?page=%d", p)
 		}
-		return fmt.Sprintf("/list?%s&page=%d", base, p)
+		return fmt.Sprintf("/?%s&page=%d", base, p)
 	}
 	// -------------------------------------------------------
 

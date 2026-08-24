@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/go-sql-driver/mysql"
+	"io"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 // Max servers returned per page by the public API.
@@ -26,6 +28,74 @@ type apiServer struct {
 	ChatURL      string `json:"chatURL"`
 	IconURL      string `json:"iconURL"`
 	IP           string `json:"ip"`
+}
+
+type relayUpdate struct {
+	Online      bool   `json:"online"`
+	PlayerCount uint64 `json:"playerCount"`
+	Version     string `json:"version"`
+	Gamemode    string `json:"gamemode"`
+}
+
+func (a *App) RelayUpdatePOST(w http.ResponseWriter, r *http.Request) {
+	authorization := strings.TrimSpace(r.Header.Get("Authorization"))
+	if !strings.HasPrefix(authorization, "Bearer ") {
+		a.ApiError(w, r, "Missing relay authorization")
+		return
+	}
+	token := strings.TrimSpace(strings.TrimPrefix(authorization, "Bearer "))
+	if token == "" {
+		a.ApiError(w, r, "Missing relay authorization")
+		return
+	}
+
+	var update relayUpdate
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&update); err != nil {
+		a.ApiError(w, r, "Invalid relay update")
+		return
+	}
+	if _, err := io.Copy(io.Discard, r.Body); err != nil {
+		a.ApiError(w, r, "Invalid relay update")
+		return
+	}
+	if update.PlayerCount > 10000 || len(update.Version) > 52 || len(update.Gamemode) > 123 {
+		a.ApiError(w, r, "Relay update exceeds allowed limits")
+		return
+	}
+
+	valid, err := a.IsValidApiToken(token)
+	if err != nil || !valid {
+		a.ApiError(w, r, "Invalid relay authorization")
+		return
+	}
+	validType, err := a.CheckApiTokenType(token, "relay")
+	if err != nil || !validType {
+		a.ApiError(w, r, "Invalid relay authorization")
+		return
+	}
+	ownerID, err := a.GetOwnerFromToken(token)
+	if err != nil {
+		a.ApiError(w, r, "Invalid relay authorization")
+		return
+	}
+	if suspended, err := a.IsUserSuspended(ownerID); err != nil || suspended {
+		a.ApiError(w, r, "Relay account is unavailable")
+		return
+	}
+	serverID, err := a.GetServerFromToken(token)
+	if err != nil {
+		a.ApiError(w, r, "Invalid relay authorization")
+		return
+	}
+	if err := a.UpdateServerFromRelay(serverID, update.Online, update.PlayerCount, strings.TrimSpace(update.Version), strings.TrimSpace(update.Gamemode)); err != nil {
+		a.ApiError(w, r, "Unable to update server state")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 }
 
 func (a *App) SparkUpdatePOST(w http.ResponseWriter, r *http.Request) {
@@ -70,6 +140,24 @@ func (a *App) SparkUpdatePOST(w http.ResponseWriter, r *http.Request) {
 	sid, err := a.GetServerFromToken(token)
 	if err != nil {
 		a.ApiError(w, r, "[3] Failed to get the server that corresponds to your token: "+err.Error())
+		return
+	}
+	verified, err := a.IsServerVerified(sid)
+	if err != nil {
+		a.ApiError(w, r, "[3] Failed to check server verification: "+err.Error())
+		return
+	}
+	if !verified {
+		a.ApiError(w, r, "[3] This server is pending verification.")
+		return
+	}
+	validType, err := a.CheckApiTokenType(token, "spark")
+	if err != nil {
+		a.ApiError(w, r, "[3] Failed to check API token type: "+err.Error())
+		return
+	}
+	if !validType {
+		a.ApiError(w, r, "[3] This endpoint requires a Spark token.")
 		return
 	}
 

@@ -1,45 +1,47 @@
 {{ define "content" }}
-<div class="server-info-page">
-	<header class="server-header">
-		{{ if .User.ProfilePictureURL }}
-		<img src="{{ .ProfilePictureURL }}" alt="Server logo (Uncontrolled by the server list)" class="server-logo">
-		{{ else }}
-		<img src="/static/img/default_user.svg" alt="Default User profile picture" class="server-logo">
-		{{ end }}
-		<h1>{{ .User.Username }}</h1>
-		
-	</header>
+<section class="profile-page">
+  <header class="profile-header">
+    <p class="eyebrow">// MEMBER PROFILE</p>
+    <div class="profile-identity">
+      {{ if .User.ProfilePictureURL }}
+      <img src="{{ .User.ProfilePictureURL }}" alt="{{ .User.Username }}'s avatar" class="profile-avatar">
+      {{ else }}
+      <img src="/static/img/default_user.svg" alt="Default profile avatar" class="profile-avatar">
+      {{ end }}
+      <div>
+        <h1>{{ .User.Username }}</h1>
+        <p>Member since {{ .User.DateCreated.Format "02 Jan 2006" }}</p>
+      </div>
+    </div>
+    {{ if .User.Description }}<p class="profile-description">{{ .User.Description }}</p>{{ end }}
+  </header>
 
-	<div class="server-body">
-		<section class="server-main">
-        <h2>Profile</h2>
-        <p><strong>Username</strong>: {{ .User.Username }}</p>
-        <p><strong>Joined</strong>: {{ .User.DateCreated }}</p>
-        {{ if .User.Pronouns }}<p><strong>Pronouns</strong>: {{ .User.Pronouns }}</p>{{ end }}
-        <!--{{if .User.Pubkey }}<p><strong>Cubyz Public Key</strong>: {{ .User.Pubkey }}</p> {{end}}-->
-        {{ if .User.PrivLevel }}<p><strong>Privilege Level</strong>: {{ .User.PrivLevel }}</p>{{ end }}
-        <br><br>
+  <div class="profile-grid">
+    <aside class="profile-facts">
+      <p class="section-label">// DETAILS</p>
+      <dl>
+        {{ if .User.Pronouns }}<div><dt>Pronouns</dt><dd>{{ .User.Pronouns }}</dd></div>{{ end }}
+        <div><dt>Account</dt><dd>{{ if eq .User.PrivLevel "admin" }}Administrator{{ else }}Member{{ end }}</dd></div>
+      </dl>
+    </aside>
 
-        <h2>Servers</h2>
-        {{ if .Servers }}
-			<ul class="server-list">
-				{{ range .Servers }}
-				<li class="server-list-item">
-					{{ if .IconURL }}
-					<img src="{{ .IconURL }}" alt="Server logo" class="server-logo">
-					{{ else }}
-					<img src="/static/img/default_server.svg" alt="Default Server logo" class="server-logo">
-					{{ end }}
-					<a href="/servers/{{ .ID }}" class="server-list-name">{{ .Name }}</a>
-				</li>
-				{{ end }}
-			</ul>
-			{{ else }}
-			<p class="empty">User does not have any servers.</p>
-			{{ end }}
-		</section>
-
-	</div>
-</div>
-
+    <section class="profile-servers">
+      <p class="section-label">// HOSTED SERVERS</p>
+      {{ if .Servers }}
+      <div class="profile-server-list">
+        {{ range .Servers }}
+        <a href="/servers/{{ .ID }}" class="profile-server">
+          {{ if .IconURL }}<img src="{{ .IconURL }}" alt="" class="profile-server-icon">{{ else }}<img src="/static/img/default_server.svg" alt="" class="profile-server-icon">{{ end }}
+          <span><strong>{{ .Name }}</strong><small>{{ if .Description }}{{ .Description }}{{ else }}No description provided.{{ end }}</small></span>
+          <span class="profile-server-address">{{ .IP }}</span>
+          <span class="profile-server-arrow">↗</span>
+        </a>
+        {{ end }}
+      </div>
+      {{ else }}
+      <p class="empty-state">// NO CUBYZ SERVERS LISTED</p>
+      {{ end }}
+    </section>
+  </div>
+</section>
 {{ end }}

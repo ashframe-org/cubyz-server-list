@@ -1,279 +1,47 @@
 {{ define "content" }}
-<div class="server-info-page">
-	<header class="server-header">
-		{{ if .IconURL }}
-		<img src="{{ .IconURL }}" alt="Server Logo" class="server-logo">
-		{{ else }}
-		<img src="/static/img/default_server.svg" alt="Default Server logo" class="server-logo">
-		{{ end }}
-		<h1>{{ .Server.Name }}</h1>
-		<div class="server-header-actions">
-			<button class="copy-ip" data-ip="{{ .Server.IP }}" onclick="copyIP()">Copy IP</button>
-			{{ if .IsOwner }}
-			<a href="/servers/edit/{{ .Server.ID }}" class="button">Edit</a>
-			{{ end }}
-		</div>
-	</header>
+<section class="server-page">
+  <header class="server-hero">
+    <p class="eyebrow">// {{ if .ServerStatus }}LIVE SERVER{{ else }}SERVER LISTING{{ end }}</p>
+    <div class="server-identity">
+      {{ if .Server.IconURL }}<img src="{{ .Server.IconURL }}" alt="" class="server-hero-icon">{{ else }}<img src="/static/img/default_server.svg" alt="" class="server-hero-icon">{{ end }}
+      <div>
+        <h1>{{ .Server.Name }}</h1>
+        <p class="server-address">{{ .Server.IP }}</p>
+      </div>
+    </div>
+    <div class="server-hero-actions">
+      <span class="server-live {{ if .ServerStatus }}is-live{{ end }}"><i></i>{{ if .ServerStatus }}Online{{ else }}Offline{{ end }}</span>
+      {{ if .IsOwner }}<a href="/servers/edit/{{ .Server.ID }}" class="button">Edit listing</a>{{ end }}
+    </div>
+  </header>
 
-	<div class="server-body">
-		<section class="server-main">
-			<nav class="server-tabs">
-				<button class="server-tab active" data-tab="description">Description</button>
-				<button class="server-tab" data-tab="xmlfeed">Announcements</button>
-			</nav>
+  <div class="server-layout">
+    <section class="server-overview">
+      <p class="section-label">// ABOUT</p>
+      {{ if .Server.Description }}<p class="server-description">{{ .Server.Description }}</p>{{ else }}<p class="empty-state">// NO DESCRIPTION PROVIDED</p>{{ end }}
+      {{ if .Server.XMLFeedLink }}
+      <div class="server-announcements">
+        <p class="section-label">// ANNOUNCEMENTS</p>
+        <p>This server publishes announcements through its own feed.</p>
+        <a href="{{ .Server.XMLFeedLink }}" target="_blank" rel="noopener">Open announcement feed ↗</a>
+      </div>
+      {{ end }}
+    </section>
 
-			<div class="tab-panel active" id="tab-description">
-				{{ if .Server.Description }}
-				<p style="white-space: pre-wrap;">{{ .Server.Description }}</p>
-				{{ else }}
-				<p class="empty">No description provided.</p>
-				{{ end }}
-			</div>
-
-			<div class="tab-panel" id="tab-xmlfeed">
-				{{ if .Server.XMLFeedLink }}
-				<p>
-					Feed at: <a href="{{ .Server.XMLFeedLink }}" target="_blank" rel="noopener">
-						{{ .Server.XMLFeedLink }}
-					</a>
-				</p>
-				<div id="xml-feed-container" data-feed-url="{{ .Server.XMLFeedLink }}">
-					<p class="feed-loading">Loading feed…</p>
-				</div>
-				{{ else }}
-				<p class="empty">No XML feed linked.</p>
-				{{ end }}
-			</div>
-
-		</section>
-
-		<aside class="server-sidebar">
-			<h3>Details</h3>
-			<ul>
-				<li><strong>Owner:</strong> <a href="/user/{{ .User.ID }}">{{ .User.Username }}</a></li>
-				{{ if .Server.IP }}<li><strong>IP:</strong> {{ .Server.IP }}</li>{{ end }}
-				{{ if .Server.Version }}<li><strong>Version:</strong> {{ .Server.Version }}</li>{{ end }}
-				{{ if .Server.Gamemodes }}<li><strong>Gamemodes:</strong> {{ .Server.Gamemodes }}</li>{{ end }}
-				{{ if .Server.Languages }}<li><strong>Languages:</strong> {{ .Server.Languages }}</li>{{ end }}
-				<li><strong>Mods required:</strong> {{ if .Server.RequiresMods }}Yes{{ else }}No{{ end }}</li>
-				{{ if .Server.WebsiteURL }}<li><strong>Website:</strong> <a href="{{ .Server.WebsiteURL }}" target="_blank" rel="noopener">Visit</a></li>{{ end }}
-				{{ if .Server.ChatURL }}<li><strong>Chat:</strong> <a href="{{ .Server.ChatURL }}" target="_blank" rel="noopener">Join</a></li>{{ end }}
-				<li><strong>Players:</strong> {{ .Server.PlayerCount }}</li>
-				<li><strong>Status:</strong> {{ if .ServerStatus }}Online{{else}}Offline{{end}}</li>
-			</ul>
-		</aside>
-	</div>
-</div>
-
-<script src="/static/js/server_tabs.js"></script>
-<script>
-function copyIP() {
-	const ip = document.querySelector('.copy-ip').dataset.ip;
-	navigator.clipboard.writeText(ip).then(() => {
-		alert('IP copied to clipboard: ' + ip);
-	});
-}
-</script>
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"></script>
-
-<script>
-(function () {
-	const container = document.getElementById('xml-feed-container');
-	if (!container) return;
-
-	const url = container.dataset.feedUrl;
-	if (!url) {
-		container.innerHTML = '<p class="empty">No XML feed linked.</p>';
-		return;
-	}
-
-	Promise.all([
-		fetch(url),
-		fetch('/static/banned-words.txt')
-	])
-		.then(([feedResponse, bannedResponse]) => {
-			if (!feedResponse.ok) throw new Error('Feed returned HTTP ' + feedResponse.status);
-			const type = (feedResponse.headers.get('content-type') || '').toLowerCase();
-			if (!type.includes('xml')) throw new Error('Linked URL is not an XML feed (' + type + ')');
-
-			return Promise.all([
-				feedResponse.text(),
-				bannedResponse.ok ? bannedResponse.text() : Promise.resolve('')
-			]);
-		})
-		.then(([xmlText, bannedText]) => {
-			const bannedWords = bannedText.split('\n')
-				.map(w => w.trim().toLowerCase())
-				.filter(w => w.length > 0);
-
-			const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
-			const parseError = doc.querySelector('parsererror');
-			if (parseError) throw new Error('Invalid XML: ' + parseError.textContent);
-
-			const announcements = doc.querySelectorAll('feed > announcement');
-			if (announcements.length === 0) {
-				container.innerHTML = '<p class="empty">No announcements found.</p>';
-				return;
-			}
-
-			const list = document.createElement('div');
-			list.className = 'feed-list';
-
-			                        announcements.forEach(announcement => {
-                                let title =
-announcement.querySelector('title')?.textContent || 'Untitled';
-                                let rawContent =
-announcement.querySelector('content')?.textContent || '';
-                                let date =
-announcement.querySelector('date')?.textContent.trim() || '';
-
-                                title = censorBannedWords(title, bannedWords);
-                                rawContent = censorBannedWords(rawContent,
-bannedWords);
-                                date = censorBannedWords(date, bannedWords);
-
-                                const item = document.createElement('article');
-                                item.className = 'feed-item';
-
-                                const titleEl =
-document.createElement('strong');
-                                titleEl.className = 'feed-title';
-                                titleEl.textContent = title;
-
-                                if (date) {
-                                        const dateEl =
-document.createElement('span');
-                                        dateEl.className = 'feed-date';
-                                        dateEl.textContent = date;
-                                        titleEl.appendChild(dateEl);
-                                }
-
-                                const contentEl = document.createElement('div');
-                                contentEl.className = 'feed-content';
-                                contentEl.innerHTML =
-DOMPurify.sanitize(marked.parse(rawContent));
-
-                                item.appendChild(titleEl);
-                                item.appendChild(contentEl);
-                                list.appendChild(item);
-                        });
-
-
-			container.innerHTML = '';
-			container.appendChild(list);
-		})
-		.catch(error => {
-			container.innerHTML = '<p class="feed-error">Error loading feed: ' + escapeHtml(error.message) + '</p>';
-		});
-
-	function stripMarkdown(text) {
-		return text
-			.replace(/(\*\*|__)(.*?)\1/g, '$2')
-			.replace(/(\*|_)(.*?)\1/g, '$2')
-			.replace(/`{1,3}([^`]+)`{1,3}/g, '$1')
-			.replace(/#{1,6}\s?/g, '')
-			.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-			.replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
-			.replace(/~~(.*?)~~/g, '$1')
-			.replace(/^\s*[-*+]\s+/gm, '')
-			.replace(/^\s*\d+\.\s+/gm, '')
-			.replace(/^\s*>\s?/gm, '');
-	}
-
-	function censorBannedWords(text, bannedWords) {
-		if (!bannedWords.length) return text;
-
-		const stripped = stripMarkdown(text);
-		const words = stripped.toLowerCase().split(/\s+/);
-		const found = new Set();
-
-		words.forEach(word => {
-			const clean = word.replace(/[^\w]/g, '');
-			if (clean && bannedWords.includes(clean)) found.add(clean);
-		});
-
-		if (!found.size) return text;
-
-		let censored = text;
-		found.forEach(word => {
-			const re = new RegExp('\\b' + escapeRegex(word) + '\\b', 'gi');
-			censored = censored.replace(re, '[censored]');
-		});
-
-		return censored;
-	}
-
-	function escapeRegex(str) {
-		return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-	}
-
-	function escapeHtml(text) {
-		const div = document.createElement('div');
-		div.textContent = text;
-		return div.innerHTML;
-	}
-})();
-</script>
-
-<style>
-.feed-list {
-	margin-top: 1rem;
-}
-.feed-item {
-	margin-bottom: 1.5rem;
-	padding-bottom: 1rem;
-	border-bottom: 1px solid #eee;
-}
-.feed-title {
-	display: block;
-	font-size: 1.1em;
-	margin-bottom: 0.4rem;
-}
-.feed-content {
-	margin: 0;
-}
-.feed-content p {
-	margin: 0.5rem 0;
-}
-.feed-content code {
-	background: #f4f4f4;
-	padding: 0.1rem 0.3rem;
-	border-radius: 3px;
-	font-family: monospace;
-}
-.feed-content pre {
-	background: #f4f4f4;
-	padding: 0.75rem;
-	overflow-x: auto;
-	border-radius: 4px;
-}
-.feed-content pre code {
-	background: none;
-	padding: 0;
-}
-.feed-content ul, .feed-content ol {
-	margin: 0.5rem 0;
-	padding-left: 1.5rem;
-}
-.feed-content strong {
-	font-weight: bold;
-}
-.feed-content em {
-	font-style: italic;
-}
-.feed-error {
-	color: #c00;
-}
-.feed-loading {
-	color: #666;
-}
-.feed-date {
-        margin-left: 0.5rem;
-        font-size: 0.85em;
-        font-weight: normal;
-        color: #666;
-}
-
-</style>
+    <aside class="server-details">
+      <p class="section-label">// DETAILS</p>
+      <dl>
+        <div><dt>Owner</dt><dd><a href="/user/{{ .User.ID }}">{{ .User.Username }}</a></dd></div>
+        <div><dt>Address</dt><dd>{{ .Server.IP }}</dd></div>
+        {{ if .Server.Version }}<div><dt>Version</dt><dd>{{ .Server.Version }}</dd></div>{{ end }}
+        {{ if .Server.Gamemodes }}<div><dt>Modes</dt><dd>{{ .Server.Gamemodes }}</dd></div>{{ end }}
+        {{ if .Server.Languages }}<div><dt>Languages</dt><dd>{{ .Server.Languages }}</dd></div>{{ end }}
+        <div><dt>Mods required</dt><dd>{{ if .Server.RequiresMods }}Yes{{ else }}No{{ end }}</dd></div>
+        <div><dt>Players</dt><dd>{{ .Server.PlayerCount }}</dd></div>
+        {{ if .Server.WebsiteURL }}<div><dt>Website</dt><dd><a href="{{ .Server.WebsiteURL }}" target="_blank" rel="noopener">Visit ↗</a></dd></div>{{ end }}
+        {{ if .Server.ChatURL }}<div><dt>Community</dt><dd><a href="{{ .Server.ChatURL }}" target="_blank" rel="noopener">Join ↗</a></dd></div>{{ end }}
+      </dl>
+    </aside>
+  </div>
+</section>
 {{ end }}

@@ -1,80 +1,58 @@
 {{ define "content" }}
-<div class="server-info-page">
-	<form method="POST" action="/servers/edit/{{ .Server.ID }}">
-		<input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-		<header class="server-header">
-			{{ if .IconURL }}
-			<img src="{{ .IconURL }}" alt="Server logo (Uncontrolled by the server list)" class="server-logo">
-			{{ else }}
-			<img src="/static/img/default_server.svg" alt="Default Server logo" class="server-logo">
-			{{ end }}
-			<input type="text" name="name" value="{{ .Server.Name }}" required maxlength="255" class="server-title-input">
-			<div class="server-header-actions">
-				<button type="submit" class="button">Save</button>
-				<a href="/servers/{{ .Server.ID }}" class="button">Cancel</a>
-			</div>
-		</header>
+<section class="server-edit-page">
+  <header class="editor-header">
+    <div>
+      <p class="eyebrow">// SERVER LISTING</p>
+      <h1>Edit server</h1>
+      <p>Changes are saved immediately.</p>
+    </div>
+    <a href="/servers/{{ .Server.ID }}" class="button">Cancel</a>
+  </header>
 
-		<div class="server-body">
-			<section class="server-main">
-				<nav class="server-tabs">
-					<button type="button" class="server-tab active" data-tab="description">Description</button>
-					<button type="button" class="server-tab" data-tab="xmlfeed">XML Feed URL</button>
-				</nav>
+  <form method="POST" action="/servers/edit/{{ .Server.ID }}" class="server-editor">
+    <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+    <section>
+      <p class="section-label">// ESSENTIALS</p>
+      <div class="editor-fields">
+        <label><span>Server name *</span><input type="text" name="name" value="{{ .Server.Name }}" required maxlength="52"></label>
+        <label><span>Address *</span><input type="text" name="ip" value="{{ .Server.IP }}" required maxlength="52" placeholder="host:port"></label>
+        <label class="wide"><span>Description</span><textarea name="description" placeholder="A clear, short description of this server.">{{ .Server.Description }}</textarea></label>
+      </div>
+    </section>
 
-				<div class="tab-panel active" id="tab-description">
-					<textarea name="description" placeholder="Server description...">{{ .Server.Description }}</textarea>
-				</div>
+    <section>
+      <p class="section-label">// GAME DETAILS</p>
+      <div class="editor-fields editor-fields-three">
+        <label><span>Version</span><input type="text" name="version" value="{{ .Server.Version }}" maxlength="52"></label>
+        <label><span>Modes</span><input type="text" name="gamemodes" value="{{ .Server.Gamemodes }}" maxlength="123" placeholder="Survival, Creative"></label>
+        <label><span>Languages</span><input type="text" name="languages" value="{{ .Server.Languages }}" maxlength="123" placeholder="English, French"></label>
+        <label class="check-field"><input type="checkbox" name="requires_mods" {{ if .Server.RequiresMods }}checked{{ end }}><span>Mods required to join</span></label>
+      </div>
+    </section>
 
-				<div class="tab-panel" id="tab-xmlfeed">
-					<input type="url" name="xml_feed_link" value="{{ .Server.XMLFeedLink }}" placeholder="https://myserver.gg/feed.xml"><br><br>
-					<p>NOTE: Ensure CORS is enabled on your server. If you don't know how to do this, you can use Fusion Server.</p>
-					<a href="/info?tab=fusion">Learn more about XML feeds for your server.</a>
-				</div>
-			</section>
+    <section>
+      <p class="section-label">// OPTIONAL LINKS</p>
+      <div class="editor-fields">
+        <label><span>Website URL</span><input type="url" name="website_url" value="{{ .Server.WebsiteURL }}" maxlength="255" placeholder="https://example.net"></label>
+        <label><span>Community URL</span><input type="url" name="chat_url" value="{{ .Server.ChatURL }}" maxlength="255" placeholder="https://example.net/community"></label>
+        <label class="wide"><span>Announcement feed URL</span><input type="url" name="xml_feed_link" value="{{ .Server.XMLFeedLink }}" maxlength="255" placeholder="https://example.net/feed.xml"></label>
+      </div>
+    </section>
 
-			<aside class="server-sidebar">
-				<h3>Details</h3>
-				<ul>
-					<li>
-						<strong>Hostname or IP address:</strong><p>Format "host:port"</p>
-						<input type="text" name="ip" value="{{ .Server.IP }}" required maxlength="255">
-					</li>
-					<li>
-						<strong>Version:</strong>
-						<input type="text" name="version" value="{{ .Server.Version }}" maxlength="255">
-					</li>
-					<li>
-						<strong>Gamemodes:</strong>
-						<p>Seperated using commas: "Survival, Creative"</p>
-						<input type="text" name="gamemodes" value="{{ .Server.Gamemodes }}" maxlength="255">
-					</li>
-					<li>
-						<strong>Languages:</strong>
-						<p>Seperated using commas: "English, Frensh"</p>
-						<input type="text" name="languages" value="{{ .Server.Languages }}" maxlength="255">
-					</li>
-					<li>
-						<strong>Mods required:</strong>
-						<input type="checkbox" name="requires_mods" {{ if .Server.RequiresMods }}checked{{ end }}>
-					</li>
-					<li>
-						<strong>Website URL:</strong>
-						<input type="url" name="website_url" value="{{ .Server.WebsiteURL }}" placeholder="https://myserver.gg">
-					</li>
-					<li>
-						<strong>Chat URL</strong>
-						<input type="url" name="chat_url" value="{{ .Server.ChatURL }}" placeholder="https://stoat.chat/...">
-					</li>
-					<li>
-						<strong>Icon URL:</strong>
-						<input type="url" name="icon_url" value="{{ .Server.IconURL }}" placeholder="https://myserver.gg/icon.png">
-					</li>
-				</ul>
-			</aside>
-		</div>
-	</form>
-</div>
+    <div class="editor-actions"><button type="submit">Save changes</button><a href="/servers/{{ .Server.ID }}" class="button">Discard</a></div>
+  </form>
 
-<script src="/static/js/server_tabs.js"></script>
+  <section class="server-icon-upload">
+    <p class="section-label">// SERVER ICON</p>
+    <div>
+      {{ if .Server.IconURL }}<img src="{{ .Server.IconURL }}" alt="Current server icon" class="icon-upload-preview">{{ else }}<img src="/static/img/default_server.svg" alt="Default server icon" class="icon-upload-preview">{{ end }}
+      <form method="POST" action="/servers/icon/{{ .Server.ID }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ .CSRFToken }}">
+        <label for="icon">PNG, JPEG, or WebP — maximum 2 MB</label>
+        <input id="icon" name="icon" type="file" accept="image/png,image/jpeg,image/webp" required>
+        <button type="submit">Upload icon</button>
+      </form>
+    </div>
+  </section>
+</section>
 {{ end }}

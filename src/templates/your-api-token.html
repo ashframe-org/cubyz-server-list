@@ -1,8 +1,10 @@
 {{ define "content" }}
-<h2>Your API Token</h2>
-<code>{{ .TokenHash }}</code>
-<br><br>
-<p>This token will only be shown once.</p>
-<br><br>
-<a href="/account?tab=api" class="button">Done</a>
+<section class="relay-token-page">
+    <p class="eyebrow">// Discord Relay</p>
+    <h1>Save this token.</h1>
+    <p class="relay-token-intro">It is shown once. Add it to the relay's <code>config.json</code>, then keep it private.</p>
+    <code class="token-value">{{ .TokenHash }}</code>
+    <p class="relay-token-guide"><a href="https://github.com/ashframe-org/cubyz-discord-relay#cubyzlistsite-integration" target="_blank" rel="noopener noreferrer">Continue with the setup guide <span>↗</span></a></p>
+    <a href="/account?tab=api" class="button">Done</a>
+</section>
 {{ end }}

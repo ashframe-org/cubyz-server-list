@@ -57,7 +57,7 @@ func (a *App) ApiError(w http.ResponseWriter, r *http.Request, errs ...string) {
 	fmt.Fprint(w, msg)
 }
 
-func (a *App) ValidateFormFields(username, password, email string, validatePassword bool) (bool, error) {
+func (a *App) ValidateFormFields(username, password string, validatePassword bool) (bool, error) {
 	// Username:
 	// - ASCII only
 	// - No spaces, quotes, slashes/backslashes
@@ -70,46 +70,10 @@ func (a *App) ValidateFormFields(username, password, email string, validatePassw
 
 	if validatePassword {
 		// Password:
-		// - min 11 chars
-		// - at least 2 uppercase
-		// - at least 4 digits
-		// - at least 1 lowercase
-		// - at least 1 symbol
-		// - no / or \
-		if len(password) < 11 {
+		// Use a memorable passphrase rather than arbitrary character rules.
+		if len([]rune(password)) < 12 || len([]rune(password)) > 256 {
 			return false, errors.New("invalid password format")
 		}
-
-		var upper, lower, digit, symbol int
-
-		for _, c := range password {
-			switch {
-			case c == '/' || c == '\\':
-				return false, errors.New("invalid password format")
-			case 'A' <= c && c <= 'Z':
-				upper++
-			case 'a' <= c && c <= 'z':
-				lower++
-			case '0' <= c && c <= '9':
-				digit++
-			default:
-				symbol++
-			}
-		}
-
-		if upper < 2 || lower < 1 || digit < 4 || symbol < 1 {
-			return false, errors.New("invalid password format")
-		}
-
-	}
-
-	// Email:
-	// - no spaces or backslashes before @
-	// - simple <abc>@<whatever>.<domain>
-	emailRegex := regexp.MustCompile(`^[^\\\s@]+@[^@\s]+\.[^@\s]+$`)
-
-	if !emailRegex.MatchString(email) {
-		return false, errors.New("invalid email format")
 	}
 
 	return true, nil
@@ -271,6 +235,7 @@ func (a *App) SetCSRFTokenCookie(w http.ResponseWriter, token string) {
 		Path:     "/",
 		Expires:  time.Now().Add(24 * time.Hour),
 		HttpOnly: true,
+		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
 	})
 }
@@ -287,12 +252,19 @@ func (a *App) GetCSRFTokenFromRequest(r *http.Request) string {
 	return ""
 }
 
-func (a *App) ValidateCSRFToken(r *http.Request) bool {
+func (a *App) ValidateCSRFToken(w http.ResponseWriter, r *http.Request) bool {
 	cookie, err := r.Cookie("csrf_token")
 	if err != nil || cookie.Value == "" {
 		return false
 	}
-	r.ParseForm()
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+		if err := r.ParseMultipartForm(2 << 20); err != nil {
+			return false
+		}
+	} else if err := r.ParseForm(); err != nil {
+		return false
+	}
 	return r.FormValue("csrf_token") == cookie.Value
 }
 

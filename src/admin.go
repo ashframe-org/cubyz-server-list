@@ -261,3 +261,37 @@ func (a *App) AdminSuspendUser(w http.ResponseWriter, r *http.Request) {
 	}
 	http.Redirect(w, r, redirect, http.StatusSeeOther)
 }
+
+func (a *App) AdminVerifyServer(w http.ResponseWriter, r *http.Request) {
+	ok, err := a.CheckReqSessionTok(r)
+	if err != nil || !ok {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	uid, err := a.GetUIDFromToken(getSessionCookie(r))
+	if err != nil {
+		a.Error(w, r, "Failed to identify user: "+err.Error())
+		return
+	}
+	isAdmin, err := a.IsUserAdmin(uid)
+	if err != nil || !isAdmin {
+		a.Error(w, r, "This action requires admin access.")
+		return
+	}
+	r.ParseForm()
+	serverID, err := strconv.ParseUint(r.FormValue("server_id"), 10, 64)
+	if err != nil {
+		a.Error(w, r, "Invalid server ID: "+err.Error())
+		return
+	}
+	verified := r.FormValue("verified") == "true"
+	if err := a.SetServerVerified(serverID, verified); err != nil {
+		a.Error(w, r, "Failed to update server verification: "+err.Error())
+		return
+	}
+	redirect := "/admin/panel?tab=servers"
+	if ret := strings.TrimSpace(r.FormValue("return")); strings.HasPrefix(ret, "/admin/panel") {
+		redirect = ret
+	}
+	http.Redirect(w, r, redirect, http.StatusSeeOther)
+}

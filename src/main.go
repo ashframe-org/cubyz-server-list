@@ -26,6 +26,8 @@ func main() {
 	}
 	staticFileServer := http.FileServer(http.FS(staticSubFS))
 	mux.Handle("/static/", http.StripPrefix("/static/", staticFileServer))
+	mux.Handle("GET /uploads/avatars/", http.StripPrefix("/uploads/avatars/", http.FileServer(http.Dir("/data/avatars"))))
+	mux.Handle("GET /uploads/server-icons/", http.StripPrefix("/uploads/server-icons/", http.FileServer(http.Dir("/data/server-icons"))))
 
 	// auth
 	mux.HandleFunc("GET /register", app.RegisterGET)
@@ -39,13 +41,12 @@ func main() {
 	// account page
 	mux.HandleFunc("GET /account", app.AccountGET)
 	mux.HandleFunc("POST /account", app.AccountPOST)
+	mux.HandleFunc("POST /account/avatar", app.AccountAvatarPOST)
 	mux.HandleFunc("POST /account-verify", app.AccountVerifyPOST)
 	mux.HandleFunc("GET /account-delete", app.DeleteAccountGET)
 	mux.HandleFunc("POST /account-delete-forever-and-ever", app.DeleteAccountPOST)
 	mux.HandleFunc("GET /api/v1/create-token-ui", app.CreateTokenUI)
 	mux.HandleFunc("POST /account-changepass", app.AccountChangePassPOST)
-	mux.HandleFunc("GET /account-2fa", app.Enable2faGET)
-	mux.HandleFunc("POST /account-2fa-enable", app.Enable2faPOST)
 
 	// semi-static pages
 	mux.HandleFunc("/", app.SlashHandler)
@@ -56,10 +57,12 @@ func main() {
 	mux.HandleFunc("GET /servers/{id}", app.ServerInfo)
 	mux.HandleFunc("GET /servers/edit/{id}", app.ServerEditGET)
 	mux.HandleFunc("POST /servers/edit/{id}", app.ServerEditPOST)
+	mux.HandleFunc("POST /servers/icon/{id}", app.ServerIconPOST)
 	mux.HandleFunc("POST /servers/delete/{id}", app.ServerDeletePOST)
 
 	// api
 	mux.HandleFunc("POST /api/v1/sparkUpdate", app.SparkUpdatePOST)
+	mux.HandleFunc("POST /api/v1/relay/update", app.RelayUpdatePOST)
 	mux.HandleFunc("POST /api/v1/create-token", app.ApiCreateTokenHandler)
 	mux.HandleFunc("POST /api/v1/delete-token", app.ApiDeleteTokenHandler)
 	mux.HandleFunc("GET /api/v1/listServers", app.ApiListServers)
@@ -70,12 +73,10 @@ func main() {
 	// admin panel
 	mux.HandleFunc("GET /admin/panel", app.AdminPanel)
 	mux.HandleFunc("POST /admin/suspend", app.AdminSuspendUser)
+	mux.HandleFunc("POST /admin/verify-server", app.AdminVerifyServer)
 
 	// list
 	mux.HandleFunc("GET /list", app.ServerListGET)
-
-	// theme toggler
-	mux.HandleFunc("/theme", app.ToggleTheme)
 
 	app.Log.Info(fmt.Sprintf("Listening on port %s", *port))
 	err = http.ListenAndServe(*port, handler)
@@ -86,13 +87,18 @@ func main() {
 }
 
 func NewApp() *App {
-	var DBPass = flag.String("dbpass", "H0EeLfLnO,xDEVELOPERSx4c!#%", "Root user's database password for MySQL")
+	var DBUser = flag.String("dbuser", "ironite", "Database user for MySQL")
+	var DBPass = flag.String("dbpass", "", "Database password for MySQL")
 	var DBIP = flag.String("dburl", "127.0.0.1:3306", "IP and Port of the database")
 	var AppName = flag.String("appname", "Ironite Server List", "Name for the application")
 
 	flag.Parse()
 
-	dsn := fmt.Sprintf("root:%s@tcp(%s)/ironite?parseTime=true", *DBPass, *DBIP)
+	if *DBPass == "" {
+		fmt.Fprintln(os.Stderr, "Missing required -dbpass value.")
+		os.Exit(1)
+	}
+	dsn := fmt.Sprintf("%s:%s@tcp(%s)/ironite?parseTime=true", *DBUser, *DBPass, *DBIP)
 
 	db, err := sql.Open("mysql", dsn)
 	if err != nil {

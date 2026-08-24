@@ -1,145 +1,74 @@
 {{ define "content" }}
+<section class="directory-intro">
+    <p class="eyebrow">// CUBYZ COMMUNITY DIRECTORY</p>
+    <h1>CUBYZ<br><span>SERVERS.</span></h1>
+    <div class="rule"></div>
+    <p class="intro-copy">A community directory for public Cubyz servers. Independently operated by Ashframe.</p>
+</section>
 
-<div class="servers_list">
-    <div class="filters">
-        <h2>Filters</h2>
-        <form method="GET" action="/list">
-            <p>
-                <label>Search</label>
-                <input type="search" name="search" placeholder="Search servers..." value="{{.Filter.Search}}">
-            </p>
+<section class="directory-content">
+    <form class="directory-filter" method="GET" action="/">
+        <label>
+            <span>Search</span>
+            <input type="search" name="search" placeholder="Server name or description" value="{{ .Filter.Search }}">
+        </label>
+        <label>
+            <span>Status</span>
+            <select name="status">
+                <option value="" {{ if eq .Filter.Status "" }}selected{{ end }}>All servers</option>
+                <option value="online" {{ if eq .Filter.Status "online" }}selected{{ end }}>Live only</option>
+                <option value="offline" {{ if eq .Filter.Status "offline" }}selected{{ end }}>Offline only</option>
+            </select>
+        </label>
+        <label>
+            <span>Order</span>
+            <select name="sort">
+                <option value="players" {{ if eq .Filter.Sort "players" }}selected{{ end }}>Most players</option>
+                <option value="newest" {{ if eq .Filter.Sort "newest" }}selected{{ end }}>Newest</option>
+                <option value="name" {{ if eq .Filter.Sort "name" }}selected{{ end }}>Name</option>
+            </select>
+        </label>
+        <button type="submit">Apply</button>
+    </form>
 
-            <p>
-                <label>Version</label>
-                <select name="version">
-                    <option value="Any" {{if eq .Filter.Version "Any"}}selected{{end}}>Any</option>
-                    <option value="0.0.0" {{if eq .Filter.Version "0.0.0"}}selected{{end}}>0.0.0</option>
-                    <option value="0.0.1" {{if eq .Filter.Version "0.0.1"}}selected{{end}}>0.0.1</option>
-                    <option value="0.1.0" {{if eq .Filter.Version "0.1.0"}}selected{{end}}>0.1.0</option>
-                    <option value="0.1.1" {{if eq .Filter.Version "0.1.1"}}selected{{end}}>0.1.1</option>
-                    <option value="0.2.0" {{if eq .Filter.Version "0.2.0"}}selected{{end}}>0.2.0</option>
-                    <option value="0.3.0" {{if eq .Filter.Version "0.3.0"}}selected{{end}}>0.3.0 (Latest)</option>   
-                </select>
-            </p>
-
-            <p>
-                <label>Players</label>
-                <input type="number" name="min_players" placeholder="Min" min="0" value="{{.Filter.MinPlayers}}">
-                <input type="number" name="max_players" placeholder="Max" min="0" value="{{.Filter.MaxPlayers}}">
-            </p>
-
-            <p>
-                <label>Gamemode</label>
-                <div>
-                    <label><input type="checkbox" name="gamemode" value="Survival" {{if index .GamemodeChecks "Survival"}}checked{{end}}> Survival</label><br>
-                    <label><input type="checkbox" name="gamemode" value="Creative" {{if index .GamemodeChecks "Creative"}}checked{{end}}> Creative</label><br>
-                    <label><input type="checkbox" name="gamemode" value="PvP" {{if index .GamemodeChecks "PvP"}}checked{{end}}> PvP</label>
-                    <label><input type="checkbox" name="gamemode" value="Spleef" {{if index .GamemodeChecks "Spleef"}}checked{{end}}> Spleef</label>
-                </div>
-            </p>
-
-            <p>
-                <label>Languages</label>
-                <div>
-                    <label><input type="checkbox" name="language" value="English" {{if index .LanguageChecks "English"}}checked{{end}}> English</label><br>
-                    <label><input type="checkbox" name="language" value="Spanish" {{if index .LanguageChecks "Spanish"}}checked{{end}}> Spanish</label><br>
-                    <label><input type="checkbox" name="language" value="French" {{if index .LanguageChecks "French"}}checked{{end}}> French</label><br>
-                    <label><input type="checkbox" name="language" value="German" {{if index .LanguageChecks "German"}}checked{{end}}> German</label><br>
-                    <label><input type="checkbox" name="language" value="Portuguese" {{if index .LanguageChecks "Portuguese"}}checked{{end}}> Portuguese</label><br>
-                    <label><input type="checkbox" name="language" value="Russian" {{if index .LanguageChecks "Russian"}}checked{{end}}> Russian</label><br>
-                    <label><input type="checkbox" name="language" value="Chinese" {{if index .LanguageChecks "Chinese"}}checked{{end}}> Chinese</label><br>
-                    <label><input type="checkbox" name="language" value="Japanese" {{if index .LanguageChecks "Japanese"}}checked{{end}}> Japanese</label>
-                </div>
-            </p>
-
-            <p>
-                <label>Requires Mods</label>
-                <input type="checkbox" name="requires_mods" {{if .Filter.RequiresMods}}checked{{end}}>
-            </p>
-
-            <p>
-                <label>Sort</label>
-                <select name="sort">
-                    <option value="players" {{if eq .Filter.Sort "players"}}selected{{end}}>Most Players</option>
-                    <option value="newest" {{if eq .Filter.Sort "newest"}}selected{{end}}>Newest</option>
-                    <option value="name" {{if eq .Filter.Sort "name"}}selected{{end}}>Name</option>
-                </select>
-            </p>
-            <p>
-                <label>Status</label>
-                <select name="status">
-                    <option value="all" {{if eq .Filter.Status "all"}}selected{{end}}>All</option>
-                    <option value="online" {{if eq .Filter.Status "online"}}selected{{end}}>Online</option>
-                    <option value="offline" {{if eq .Filter.Status "offline"}}selected{{end}}>Offline</option>
-                </select>
-            </p>
-
-
-            <p>
-                <button type="submit">Apply Filters</button>
-                <a href="/list"><button type="button">Reset</button></a>
-            </p>
-        </form>
-    </div>
-
-    <div class="servers">
-        {{range .Servers}}
-        <div class="server">
+    <p class="section-label">// PUBLIC LISTINGS</p>
+    <div class="server-panels">
+        {{ range .Servers }}
+        <article class="server-panel">
+            <div class="server-index">{{ printf "%02d" .ID }}</div>
             {{ if .IconURL }}
-            <img src="{{ .IconURL }}" alt="Server logo (Uncontrolled by the server list)" class="server-logo">
+            <img src="{{ .IconURL }}" alt="" class="listing-icon">
             {{ else }}
-            <img src="/static/img/default_server.svg" alt="Default Server logo" class="server-logo">
+            <img src="/static/img/default_server.svg" alt="" class="listing-icon">
             {{ end }}
-            <div class="info">
-                <h2>{{.Name}}</h2>
-                <p class="playerCount"><b>{{ .Status }}</b></p>
-                <p class="desc" style="--max-lines: 4;">
-                {{ if .Description }}{{.Description}}{{else}}No Description{{end}}
-                </p>
-                <p class="gamemodes"><b>{{ .Gamemodes }}</b></p>
-                <a href="/servers/{{.ID}}" class="button">View Server</a>
+            <div class="server-primary">
+                <h2>{{ .Name }}</h2>
+                <p>{{ if .Description }}{{ .Description }}{{ else }}No description provided.{{ end }}</p>
+                <a href="/servers/{{ .ID }}">View server <span>↗</span></a>
             </div>
-        </div>
-        {{else}}
-        <p>No servers match your filters.</p>
-        {{end}}
-        {{ if gt .TotalPages 1 }}
-        <div class="pagination">
-            {{ if .HasPrev }}
-            <a href="{{ .PrevURL }}"><button type="button">&laquo; Prev</button></a>
-            {{ end }}
-
-            <span>Page {{ .CurrentPage }} of {{ .TotalPages }}</span>
-
-            {{ if .HasNext }}
-            <a href="{{ .NextURL }}"><button type="button">Next &raquo;</button></a>
-            {{ end }}
+            <dl class="server-meta">
+                <div><dt>Address</dt><dd>{{ .IP }}</dd></div>
+                <div><dt>Version</dt><dd>{{ if .Version }}{{ .Version }}{{ else }}—{{ end }}</dd></div>
+                <div><dt>Modes</dt><dd>{{ if .Gamemodes }}{{ .Gamemodes }}{{ else }}—{{ end }}</dd></div>
+            </dl>
+            <div class="server-state {{ if eq .Status "Online" }}is-live{{ end }}">
+                <span></span>{{ .Status }}
+            </div>
+        </article>
+        {{ else }}
+        <div class="empty-state">
+            <p>// NO CUBYZ SERVERS FOUND</p>
+            <p>Server operators can create an account and list a Cubyz server.</p>
         </div>
         {{ end }}
     </div>
-</div>
 
-<script>
-// auto-refresh JS
-// 10 seconds = 10000
-// 50 seconds = 50000
-const REFRESH_INTERVAL_MS = 10000;
-
-setTimeout(() => {
-  location.reload();
-  console.log("Refreshed Current Page");
-}, REFRESH_INTERVAL_MS);
-
-</script>
-<style>
-.desc {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: var(--max-lines, 3);
-    line-clamp: var(--max-lines, 3);
-    overflow: hidden;
-    white-space: pre-line;
-}
-</style>
-
+    {{ if gt .TotalPages 1 }}
+    <nav class="pagination" aria-label="Server pages">
+        {{ if .HasPrev }}<a href="{{ .PrevURL }}">← Previous</a>{{ end }}
+        <span>PAGE {{ .CurrentPage }} / {{ .TotalPages }}</span>
+        {{ if .HasNext }}<a href="{{ .NextURL }}">Next →</a>{{ end }}
+    </nav>
+    {{ end }}
+</section>
 {{ end }}

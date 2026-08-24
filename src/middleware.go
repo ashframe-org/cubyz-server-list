@@ -1,16 +1,12 @@
 package main
 
 import (
-	"log/slog"
 	"net/http"
 	"strings"
 )
 
 func (app *App) RouteLogger(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		app.Log.Info("new request", slog.String("url", r.URL.Path), slog.String("method", r.Method))
-		next.ServeHTTP(w, r)
-	})
+	return next
 }
 
 func (app *App) CSRFMiddleware(next http.Handler) http.Handler {
@@ -19,6 +15,14 @@ func (app *App) CSRFMiddleware(next http.Handler) http.Handler {
 
 		// Skip CSRF entirely for API and static routes
 		if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/static/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		needsToken := path == "/register" || path == "/login" || path == "/account" ||
+			path == "/account-avatar" || path == "/account-verify" || path == "/account-delete" ||
+			path == "/account-delete-forever-and-ever" || path == "/account-changepass" ||
+			strings.HasPrefix(path, "/servers/") || strings.HasPrefix(path, "/admin/")
+		if !needsToken {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -35,7 +39,7 @@ func (app *App) CSRFMiddleware(next http.Handler) http.Handler {
 		}
 
 		if r.Method == "POST" || r.Method == "PUT" || r.Method == "DELETE" || r.Method == "PATCH" {
-			if !app.ValidateCSRFToken(r) {
+			if !app.ValidateCSRFToken(w, r) {
 				http.Error(w, "Invalid or missing CSRF token", http.StatusForbidden)
 				return
 			}

@@ -115,6 +115,33 @@ func (a *App) ApiServerOff(serverID uint64) error {
 	return err
 }
 
+func (a *App) UpdateServerFromRelay(serverID uint64, online bool, players uint64, version, gamemode string) error {
+	if !online {
+		players = 0
+	}
+	_, err := a.DB.Exec(
+		`UPDATE servers SET
+			playercount = ?,
+			version = CASE WHEN ? = '' THEN version ELSE ? END,
+			gamemodes = CASE WHEN ? = '' THEN gamemodes ELSE ? END,
+			last_spark = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END
+		 WHERE id = ?`,
+		players, version, version, gamemode, gamemode, online, serverID,
+	)
+	return err
+}
+
+func (a *App) IsServerVerified(serverID uint64) (bool, error) {
+	var verified bool
+	err := a.DB.QueryRow("SELECT verified FROM servers WHERE id = ?", serverID).Scan(&verified)
+	return verified, err
+}
+
+func (a *App) SetServerVerified(serverID uint64, verified bool) error {
+	_, err := a.DB.Exec("UPDATE servers SET verified = ? WHERE id = ?", verified, serverID)
+	return err
+}
+
 func (a *App) IsServerOnline(serverID uint64) bool {
 	var lastSpark sql.NullTime
 

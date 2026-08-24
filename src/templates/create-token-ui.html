@@ -1,27 +1,34 @@
 {{ define "content" }}
-<h2>Create API Token</h2>
-<form method="POST" action="/api/v1/create-token">
-    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-    <label for="name">Token Name:</label>
-    <input type="text" id="name" name="name" placeholder="Name" />
-    <label for="type-select">Choose a type:</label>
-    <select name="typ" id="type-select">
-        <option value="">-- Please choose an option --</option>
-        <option value="spark">Spark</option>
-        <option value="votifier" disabled >Votifier</option>
-    </select>
-    {{ if .Servers }}
-    <label for="server-select">Choose Server:</label>
-    <select name="server" id="server-select">
-        <option value="">-- Please choose a server --</option>
-        {{ range .Servers }}
-        <option value="{{ .ID }}">{{ .Name }}</option>
+<section class="relay-token-page">
+    <p class="eyebrow">// Live server status</p>
+    <h1>Create relay token</h1>
+    <p class="relay-token-intro">Connect your Cubyz server with the Ashframe Discord Relay. It reports live status and player count without reading server logs.</p>
+    <p class="relay-token-guide"><a href="https://github.com/ashframe-org/cubyz-discord-relay#cubyzlistsite-integration" target="_blank" rel="noopener noreferrer">Open the relay setup guide <span>↗</span></a></p>
+
+    <form method="POST" action="/api/v1/create-token" class="relay-token-form">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <label for="name"><span>Token name</span>
+            <input type="text" id="name" name="name" placeholder="e.g. Season 3 relay" required maxlength="52" />
+        </label>
+        <label for="type-select"><span>Integration</span>
+            <select name="typ" id="type-select" aria-label="Integration type">
+                <option value="relay" selected>Discord Relay</option>
+                <option value="spark" disabled>Spark — legacy</option>
+            </select>
+        </label>
+        {{ if .Servers }}
+        <label for="server-select"><span>Server</span>
+            <select name="server" id="server-select" required>
+                <option value="">Choose a server</option>
+                {{ range .Servers }}
+                <option value="{{ .ID }}">{{ .Name }}</option>
+                {{ end }}
+            </select>
+        </label>
+        {{ else }}
+        <p class="empty">You don't have any servers yet. <a href="/servers/create">Create a server.</a></p>
         {{ end }}
-    </select>
-    {{ else }}
-    <br><br>
-    <p class="empty">You don't have any servers yet. <a href="/servers/create">Create a server.</a></p>
-    {{ end }}
-    <button type="submit">Generate</button>
-</form>
+        <button type="submit">Generate token</button>
+    </form>
+</section>
 {{ end }}

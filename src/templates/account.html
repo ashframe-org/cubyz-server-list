@@ -2,39 +2,31 @@
 <div class="account-layout">
 	<aside class="account-sidebar">
 		<nav>
-			<button class="sidebar-tab active" data-tab="account">Account</button>
-			<button class="sidebar-tab" data-tab="servers">Servers</button>
-			<button class="sidebar-tab" data-tab="security">Security</button>
+			<a href="/account?tab=account" class="sidebar-tab button {{ if eq .ActiveTab "account" }}is-active{{ end }}">Account</a>
+			<a href="/account?tab=servers" class="sidebar-tab button {{ if eq .ActiveTab "servers" }}is-active{{ end }}">Servers</a>
+			<a href="/account?tab=security" class="sidebar-tab button {{ if eq .ActiveTab "security" }}is-active{{ end }}">Security</a>
 			{{ if .Pubkey }}
-			<button class="sidebar-tab" data-tab="verify">Public Key</button>
+			<a href="/account?tab=verify" class="sidebar-tab button {{ if eq .ActiveTab "verify" }}is-active{{ end }}">Public Key</a>
 			{{ else }}
-			<button class="sidebar-tab" data-tab="verify">Verify Account</button>
+			<a href="/account?tab=verify" class="sidebar-tab button {{ if eq .ActiveTab "verify" }}is-active{{ end }}">Verify Account</a>
 			{{ end }}
-			<button class="sidebar-tab" data-tab="api">API & Tokens</button>
+			<a href="/account?tab=api" class="sidebar-tab button {{ if eq .ActiveTab "api" }}is-active{{ end }}">API & Tokens</a>
 
 			{{ if eq .PrivLevel "admin" }}
 			<a href="/admin/panel" class="sidebar-tab button">Admin Panel</a>
 			{{ end }}
-			<!-- hidden tabs -->
-			<button class="sidebar-tab" data-tab="verified" style="display: none;">Verified Account</button>
 			<a href="/logout" class="button">Logout</a>
 		</nav>
 	</aside>
 
 	<section class="account-content">
-		<div class="tab-panel active" id="tab-account">
+		<div class="tab-panel {{ if eq .ActiveTab "account" }}active{{ end }}" id="tab-account">
 			<h2>Account Settings</h2>
 			<a href="/user/{{ .ID }}" class="button">View Profile</a><br><br>
 			<form method="POST" action="/account">
 				<input type="hidden" name="csrf_token" value="{{ .Page.CSRFToken}}">
 				<label for="username">Username</label>
 				<input type="text" id="username" name="username" value="{{ .Username }}" required>
-
-				<label for="email">Email</label>
-				<input type="text" id="email" name="email" value="{{ .Email }}" required>
-
-				<label for="profile_picture_url">Profile Picture URL</label>
-				<input type="url" id="profile_picture_url" name="profile_picture_url" value="{{ .ProfilePictureURL }}" placeholder="https://example.com/avatar.png">
 
 				<label for="pronouns">Pronouns</label>
 				<input type="text" id="pronouns" name="pronouns" value="{{ .Pronouns }}" placeholder="e.g. they/them">
@@ -44,13 +36,23 @@
 
 				<button type="submit">Save Changes</button>
 			</form>
+			<section class="avatar-upload">
+				<h3>Avatar</h3>
+				{{ if .ProfilePictureURL }}<img src="{{ .ProfilePictureURL }}" alt="Current avatar" class="avatar-preview">{{ end }}
+				<form method="POST" action="/account/avatar" enctype="multipart/form-data">
+					<input type="hidden" name="csrf_token" value="{{ .Page.CSRFToken}}">
+					<label for="avatar">PNG, JPEG, or WebP — maximum 2 MB</label>
+					<input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp" required>
+					<button type="submit">Upload avatar</button>
+				</form>
+			</section>
 			<br>
 			<br>
 			<h2>Danger Zone</h2>
 			<a href="/account-delete" class="button">Delete Account (Forever)</a>
 		</div>
 
-		<div class="tab-panel" id="tab-servers">
+		<div class="tab-panel {{ if eq .ActiveTab "servers" }}active{{ end }}" id="tab-servers">
 			<h2>Servers</h2>
 			<a href="/servers/create" class="button">Create Server</a>
 
@@ -79,7 +81,7 @@
 			{{ end }}
 		</div>
 
-		<div class="tab-panel" id="tab-security">
+		<div class="tab-panel {{ if eq .ActiveTab "security" }}active{{ end }}" id="tab-security">
 			<h2>Security</h2>
 			<h4>Change Password</h4><br>
 			<form method="POST" action="/account-changepass">
@@ -88,19 +90,9 @@
 				<input type="text" name="newPass" placeholder="New Password" required />
 				<button type="submit">Change Password</button>
 			</form><br><br>
-			<h4>Setup 2FA</h4><br>
-			{{ if .TOTPSecret }}
-			<p>2FA has already been setup on this account.</p><br>
-			<a href="/account-2fa" class="button">Reset 2FA</a>
-			<!--
-			<a href="/account-2fa-disable" class="button danger">Disable 2FA</a>
-			-->
-			{{ else }}
-			<a href="/account-2fa" class="button">Setup 2FA</a>
-			{{ end }}
 		</div>
 
-		<div class="tab-panel" id="tab-verify">
+		<div class="tab-panel {{ if eq .ActiveTab "verify" }}active{{ end }}" id="tab-verify">
 			{{ if .Pubkey }}
 			<h2>Public Key</h2>
 			{{ else }}
@@ -116,12 +108,7 @@
 			</form>
 		</div>
 
-		<div class="tab-panel" id="tab-verified">
-			<h2>Account Verified</h2>
-			<p>Thank you for verifying your account.</p>
-		</div>
-
-		<div class="tab-panel" id="tab-api">
+		<div class="tab-panel {{ if eq .ActiveTab "api" }}active{{ end }}" id="tab-api">
 			<h2>API & Tokens</h2>
 			<a href="/api/v1/create-token-ui" class="button">Create Token</a>
 			<br><br>
@@ -159,5 +146,4 @@
 	</section>
 </div>
 
-<script src="/static/js/sidebar.js"></script>
 {{ end }}
